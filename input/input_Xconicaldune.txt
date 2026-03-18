@@ -1,0 +1,122 @@
+# This file is the input file for the 2D morphodynamic solver using DOT.
+# It contains all the data that can be changed without changing the main file, this is useful for running many simulation 
+# at a time, just modifying this file and keep trace of the simulations performed.
+# Developed by Amedeo Repele, University of Trento
+
+# Simulation specifics
+testcase                = Xconicaldune
+transport_closure       = Grass
+output_file_IC          = output/ICsteady_96pt.jld2
+output_file             = output/Xcd_noFr_96pt_analitical.jld2
+checkpoints_folder      = output/checkpoints_Xconicaldune
+checkpoints_folder_IC   = output/checkpoints_IC
+do_checks               = true
+do_saves                = true
+do_save_checkpoints     = false
+do_save_checkpoints_IC  = false
+include_friction        = false
+include_local_slopes    = false
+
+# General Physics
+lx                      = 1000.0
+ly                      = 1000.0
+timeout                 = 360000.0
+A_Grass                 = 0.00167
+A_MeyerPeterMuller      = 8
+A_EngelundHansen        = 0.084
+Manning                 = 0.04
+water_density           = 1000.0
+sediment_density        = 2650.0
+median_grain_size       = 0.01
+bed_porosity            = 0.4
+
+# testcase dependent physics
+radius                  = 100.0
+depth_max               = 10.0
+depth_min               = 5.0
+depth_single_value      = 10.0
+qin                     = 10.0
+bottom_level            = 0.1
+step1                   = 5.0
+step2                   = 2.0
+step3                   = 4.0
+step4                   = 3.0
+x_slope                 = 0.001
+y_xlope                 = 0.0
+
+# Numerics
+nx                      = 96
+ny                      = 96
+cfl                     = 0.95
+max_iters               = 1000000000000
+threads_x               = 8
+threads_y               = 8 
+Gauss_Points            = 1
+nvis_convergence        = 5000
+nvis_simulation         = 50000
+
+42 effective lines
+# Hints for initialization based on the testcase choice:
+
+## dambreak
+lx = ly = 4000.0
+R = 100.0
+depth_max, depth_min = 10.0, 5.0
+bottom_level = 10.0
+timeout in [10.0, 30.0]
+
+## Xdambreak
+lx = ly = 10000.0
+depth_max, depth_min = 2.0, 1.001
+bottom_level = 1.0
+timeout = 120.0
+
+## Ydambreak
+lx = ly = 10000.0
+depth_max, depth_min = 2.0, 1.001
+bottom_level = 1.0
+timeout = 120.0
+
+## Xconicaldune
+lx = ly = 1000.0
+depth_single_value = 2.5
+bottom_level = 0.1
+qin = 10.0
+timeout = 60*60*100.0 (100 h)
+
+## Yconicaldune as Xconicaldune
+
+## lakeatrest
+lx = ly = 1000.0
+depth_single_value = 10.0
+bottom_step1 = 5.0
+bottom_step2 = 2.0
+bottom_step3 = 4.0
+bottom_step4 = 3.0
+qin = 0.0 (MUST!)
+timeout = 100.0 on
+NB: depth_single_value MUST be greather than all the steps!
+
+## Xuniformflow
+lx, ly  = 4000.0, 400.0
+xslope, yslope = 0.001, 0.0
+depth_single_value = 1.0 
+timeout = 3600.0
+
+## Yuniformflow
+lx, ly  = 400.0, 4000.0
+xslope, yslope = 0.0, 0.001
+depth_single_value = 1.0 
+timeout = 3600.0
+
+## barsevolution
+lx = 100*ly
+all the others must be chosen according to define_IC.jl, one particular case is:
+ly = 42.0
+timeout = 60.0*60.0*24.0*10.0
+x_slope = 0.01
+y_xlope = 0.0
+depth_single_value = 1.5
+median_grain_size = 0.045
+nx = 2^12
+ny = 2^6
