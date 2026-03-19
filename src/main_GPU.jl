@@ -936,7 +936,7 @@ function call_circular_dambreak(testcase_choice, data)
 				 "output/dambreak_704pt.jld2", 
 				 "output/dambreak_992pt.jld2" 
 	]
-	sims = 10
+	sims = 1
 	n_mesh = length(nx)
 	times = zeros(Float64, sims, n_mesh)
 	for mesh ∈ 1:n_mesh
@@ -962,7 +962,7 @@ function call_conicaldune(testcase_choice, data)
 				 "output/Xconicaldune_304pt.jld2",
 				 "output/Xconicaldune_352pt.jld2"
 	]
-	sims = 10
+	sims = 1
 	n_mesh = length(nx)
 	times = zeros(Float64, sims, n_mesh)
 	for mesh ∈ 1:n_mesh
@@ -993,10 +993,15 @@ include(BC_path)
 
 @printf("\nWarm-up...\n")
 
-# DOT2D_GPU(testcase_choice; do_check = data.do_checks, do_save = data.do_saves)
-# 
+DOT2D_GPU(testcase_choice; do_check = data.do_checks, do_save = data.do_saves)
+
+@printf("\nSelected simulation...\n")
+
+DOT2D_GPU(testcase_choice; do_check = data.do_checks, do_save = data.do_saves)
+
+
 # call_circular_dambreak(testcase_choice, data)
-# 
+
 # call_conicaldune(testcase_choice, data)
 
 

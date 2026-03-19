@@ -1,3 +1,10 @@
+"""
+	Function which assign Gaussian points and weight, based on the number of Gauss points selected.
+	arguments: 
+		- ngp		Int		-> 		number of Gaussian points
+	returns:
+		sgp, wgp			->		points, weights
+"""
 function gaussian_points(ngp::Int) 
 	# s: point location
 	# w: point weight
@@ -16,11 +23,18 @@ function gaussian_points(ngp::Int)
 	return sgp, wgp
 end
 
+"""
+	Function which solve efficiently a cubic equation of the form: x^3 + a1 x^2 + a2 x + a3 = 0
+	arguments:
+		- a1, a2, a3		Int			-> 		coefficients of the cubic equation
+		- p					struct		-> 		parameters
+	returns:
+		Λ2, Λ3, Λ4			Int			-> 		roots of the cubic equation (eigenvalues)
+"""
 function cubic_roots(a1, a2, a3, p)
     un   = p.un       # 1/9
     ucq  = p.ucq      # 1/54
     ut   = p.ut       # 1/3
-    # rqtm non più necessario come parametro (costante hardcoded sotto)
 
     Q    = (3*a2 - a1*a1) * un
     sqrtQ = sqrt(-Q)
@@ -33,8 +47,6 @@ function cubic_roots(a1, a2, a3, p)
     # ---- Ottimizzazione: 1 cos + 1 sin invece di 3 cos ----
     ct  = cos(t)
     st  = sin(t)
-    # cos(t + 2π/3) = -ct/2 - (√3/2)*st
-    # cos(t - 2π/3) = -ct/2 + (√3/2)*st
     half_ct  = 0.5 * ct
     rqtm_st  = 0.8660254037844387 * st   # √3/2, costante IEEE 754
 
@@ -48,6 +60,18 @@ function cubic_roots(a1, a2, a3, p)
     return Λ2::Float64, Λ3::Float64, Λ4::Float64
 end
 
+"""
+	Kernel which performs the update of the states variable using fluctuations:
+	arguments:
+		- Q				size(nx, ny, 4)			-> 		CuArray, updated during the process, state variables
+		- DLx 			size(nx-1, ny, 4) 		-> 		CuArray, input, left fluctuation
+		- DRx 			size(nx-1, ny, 4)		-> 		CuArray, input, right fluctuation
+		- DLx 			size(nx, ny-1, 4) 		-> 		CuArray, input, bottom fluctuation
+		- DRx 			size(nx, ny-1, 4)		-> 		CuArray, input, top fluctuation
+		- dtdx			Int						-> 		Int, input, precomputed scalars for updating
+		- dtdy			Int						-> 		Int, input, precomputed scalars for updating
+		- p				struct					-> 		Struct, input, parameters of the problem
+"""
 function update!(Q, DLx, DRx, DLy, DRy, dtdx, dtdy, p)
     nx = p.xpoints
     ny = p.ypoints
@@ -72,6 +96,9 @@ function update!(Q, DLx, DRx, DLy, DRy, dtdx, dtdy, p)
 	return nothing
 end
 
+"""
+	Function used into the kernel compute_max_Λ! to reduce an array to its maximum
+"""
 @inline function atomic_max_f64!(arr::CuDeviceArray{Float64,1}, idx::Int, val::Float64)
     # CAS loop: portabile su sm_60+, ottimizzato dal compilatore su sm_90+
     ptr = pointer(arr, idx)
@@ -84,10 +111,13 @@ end
     return nothing
 end
 
-function reset_lambda!(
-    λx :: CuDeviceArray{Float64, 1},
-    λy :: CuDeviceArray{Float64, 1},
-	)
+"""
+	Kernel which reset the maximum eigenvalues to -Inf
+	arguments:
+		- λx		size(1, 1)		-> 		CuArray, updated
+		- λy		size(1, 1)		-> 		CuArray, updated
+"""
+function reset_lambda!(λx, λy)
     # Un solo thread è sufficiente: sono array 1×1
     # Lanciato con blocks=1, threads=1
     λx[1] = Float64(-Inf)
@@ -95,8 +125,27 @@ function reset_lambda!(
     return nothing
 end
 
-@inline function Axabsmatvec(u, v, c2, l2, l3, l4, dH, dqx, dqy, den,
-                              dHij, dqxij, dqyij, dηij)
+"""
+	Function used inside the kernel x_flux!, it return the Axabs matrix already multiplied by the jump in the state for the general case.
+	arguments:
+		- u			Int		-> 		Int, input, x velocity
+		- v			Int		-> 		Int, input, y velocity
+		- c2 		Int		-> 		Int, input, celerity squared (gravity*D)
+		- l2		Int		-> 		Int, input, λ2 eigenvalue
+		- l3		Int		-> 		Int, input, λ3 eigenvalue
+		- l4		Int		-> 		Int, input, λ4 eigenvalue
+		- dH		Int		-> 		Int, input, ∂qsx/∂H 
+		- dqx		Int		-> 		Int, input, ∂qsx/∂qx
+		- dqy		Int		-> 		Int, input, ∂qsx/∂qy
+		- den		Int		-> 		Int, input, ∂qsx/∂H + (1 + ∂qsx/∂qx)*u + v*∂qsx/∂qy
+		- dHij  	Int		-> 		Int, input, Hr - Hl
+		- dqxij 	Int		-> 		Int, input, qxr - qxl
+		- dqyij 	Int		-> 		Int, input, qyr - qyl
+		- dηij  	Int		-> 		Int, input, ηr - ηl
+	returns: 
+		res1::Float64, res2::Float64, res3::Float64, res4::Float64		-> 		components of the matrix multiplication Axabs[4x4] * jump[4x1]
+"""
+@inline function Axabsmatvec(u, v, c2, l2, l3, l4, dH, dqx, dqy, den, dHij, dqxij, dqyij, dηij)
 
     # ------------------------------------------------------------------ setup
     _c2    = 1/c2
@@ -129,9 +178,6 @@ end
     wQy = dqyij * _den
     wη  = dηij  * _den
 
-    # ------------------------------------------------------------ colonna 1 × wH
-    # Fk = nucleo senza c2den,  Ak = c2den+Fk,  Akla = Ak*|lk|
-    # F2/F3/F4 restano vivi fino a colonna 4 (riusati come Fkla)
     F2   = dH*(l3*l4-uq) + u*(-dqx1uq + dqy*l4*v - 2*num31 + l3*(l4+dqx*l4+dqy*v))
     F3   = dH*(l2*l4-uq) + u*(-dqx1uq + dqy*l4*v - 2*num31 + l2*(l4+dqx*l4+dqy*v))
     F4   = dH*(l2*l3-uq) + u*(-dqx1uq + dqy*l3*v - 2*num31 + l2*(l3+dqx*l3+dqy*v))
@@ -141,45 +187,47 @@ end
     res2 = wH * ((l2*A2l2)*_den2 - (l3*A3l3)*_den3 - (l4*A4l4)*_den4 + u*num28)
     res3 = wH * v * ((A2l2)*_den2 - (A3l3)*_den3 - (A4l4)*_den4 - num27*uabs)
     res4 = wH * ((-c2+Δl2uq)*A2l2*num22 + (c2-Δl3uq)*A3l3*num23 + (c2-Δl4uq)*A4l4*num24 - num28)
-    # A2l2/A3l3/A4l4: non servono oltre → rilasciati
 
-    # ------------------------------------------------------------ colonna 4 × wη
-    # col4 usa Fk (senza c2den): stessa struttura di col1 ma:
-    #   righe 1-3: segno -F2l2 su l2, +F3l3, -F4l4  (→ antisimmetria con col1)
-    #   riga 4:    (c2-Δliuq)*Fkla con segni alterni (≡ -Axabs_41 dalla v1 corretta)
-    F2l2 = F2*l2abs;   F3l3 = F3*l3abs;   F4l4 = F4*l4abs
+	F2l2 = F2*l2abs;   F3l3 = F3*l3abs;   F4l4 = F4*l4abs
 
     res1 = muladd(wη, (-Δl34*Δl2uq*F2l2 + Δl24*Δl3uq*F3l3 - Δl23*Δl4uq*F4l4)*num21,  res1)
     res2 = muladd(wη,  (-l2*F2l2)*_den2 + (l3*F3l3)*_den3 + (l4*F4l4)*_den4 - dqy*u*v*uabs, res2)
     res3 = muladd(wη,  v*((-F2l2)*_den2 + (F3l3)*_den3 + (F4l4)*_den4 + num27*uabs),   res3)
     res4 = muladd(wη,  (c2-Δl2uq)*F2l2*num22 - (c2-Δl3uq)*F3l3*num23 - (c2-Δl4uq)*F4l4*num24 + num28, res4)
-    # F2/F3/F4/F2l2/F3l3/F4l4 → rilasciati
 
-    # ------------------------------------------------------------ colonna 2 × wQx
-    # 3 pesi: nlk = (lj+lk-2u)*|lk|
-    n6l2 = (l3+l4-2*u)*l2abs;   n5l3 = (l2+l4-2*u)*l3abs;   n7l4 = (l2+l3-2*u)*l4abs
+	n6l2 = (l3+l4-2*u)*l2abs;   n5l3 = (l2+l4-2*u)*l3abs;   n7l4 = (l2+l3-2*u)*l4abs
 
     res1 = muladd(wQx, den*(-Δl34*Δl2uq*n6l2 + Δl24*Δl3uq*n5l3 - Δl23*Δl4uq*n7l4)*num21,        res1)
     res2 = muladd(wQx, den*(-l2*Δl34*n6l2    + l3*Δl24*n5l3     - Δl23*l4*n7l4)*_den1,            res2)
     res3 = muladd(wQx, den*v*(-Δl34*n6l2     + Δl24*n5l3         - Δl23*n7l4)*_den1,               res3)
     res4 = muladd(wQx, den*(Δl34*(c2-Δl2uq)*n6l2 - Δl24*(c2-Δl3uq)*n5l3 + Δl23*(c2-Δl4uq)*n7l4)*num21, res4)
-    # n6l2/n5l3/n7l4 → rilasciati
 
-    # ------------------------------------------------------------ colonna 3 × wQy
-    # 3 pesi: pk = Δlju*Δlku*|lk|
-    p2 = Δl3u*(l4-u)*l2abs;   p3 = Δl2u*(u-l4)*l3abs;   p4 = Δl2u*(u-l3)*l4abs
-    # riga 1 ha fattore scalare aggiuntivo s13
+	p2 = Δl3u*(l4-u)*l2abs;   p3 = Δl2u*(u-l4)*l3abs;   p4 = Δl2u*(u-l3)*l4abs
     s13 = dqy*Δl2u*(u-l3)*(u-l4)
 
     res1 = muladd(wQy, s13*(Δl34*Δl2u*l2abs - Δl24*Δl3u*l3abs + Δl23*Δl4u*l4abs)*num21, res1)
     res2 = muladd(wQy, dqy*((l2*p2)*_den2 + (l3*p3)*_den3 + (l4*p4)*_den4 - u*uabs),    res2)
     res3 = muladd(wQy, dqy*((p2*v)*_den2  + (p3*v)*_den3  + (p4*v)*_den4) + num27*uabs,  res3)
     res4 = muladd(wQy, dqy*((-c2+Δl2uq)*p2*num22 + (-c2+Δl3uq)*p3*num23 + (-c2+Δl4uq)*p4*num24 + uabs), res4)
-    # p2/p3/p4 → rilasciati
 
     return res1::Float64, res2::Float64, res3::Float64, res4::Float64
 end
 
+"""
+	Function used inside the kernel x_flux!, it return the Axabs matrix already multiplied by the jump in the state for the den==0 case.
+	arguments:
+		- v			Int		-> 		Int, input, y velocity
+		- c2 		Int		-> 		Int, input, celerity squared (gravity*D)
+		- l2		Int		-> 		Int, input, λ2 eigenvalue
+		- l3		Int		-> 		Int, input, λ3 eigenvalue
+		- l4		Int		-> 		Int, input, λ4 eigenvalue
+		- dHij  	Int		-> 		Int, input, Hr - Hl
+		- dqxij 	Int		-> 		Int, input, qxr - qxl
+		- dqyij 	Int		-> 		Int, input, qyr - qyl
+		- dηij  	Int		-> 		Int, input, ηr - ηl
+	returns: 
+		res1::Float64, res2::Float64, res3::Float64, res4::Float64		-> 		components of the matrix multiplication Axabs[4x4] * jump[4x1]
+"""
 @inline function Axabsnodematvec(v, c2, l2, l3, l4, dHij, dqxij, dηij)
     _c2    = 1/c2
     Δl34   = l3-l4;   Δl23 = l2-l3;   Δl24 = l2-l4
@@ -229,8 +277,28 @@ end
     return res1::Float64, res2::Float64, res3::Float64, res4::Float64
 end
 
-@inline function Ayabsmatvec(u, v, c2, l2, l3, l4, dH, dqx, dqy, den,
-                              dHij, dqxij, dqyij, dηij)
+
+"""
+	Function used inside the kernel x_flux!, it return the Ayabs matrix already multiplied by the jump in the state for the general case.
+	arguments:
+		- u			Int		-> 		Int, input, x velocity
+		- v			Int		-> 		Int, input, y velocity
+		- c2 		Int		-> 		Int, input, celerity squared (gravity*D)
+		- l2		Int		-> 		Int, input, λ2 eigenvalue
+		- l3		Int		-> 		Int, input, λ3 eigenvalue
+		- l4		Int		-> 		Int, input, λ4 eigenvalue
+		- dH		Int		-> 		Int, input, ∂qsy/∂H 
+		- dqx		Int		-> 		Int, input, ∂qsy/∂qx
+		- dqy		Int		-> 		Int, input, ∂qsy/∂qy
+		- den		Int		-> 		Int, input, ∂qsx/∂H + (1 + ∂qsy/∂qy)*v + u*∂qsy/∂qx
+		- dHij  	Int		-> 		Int, input, Ht - Hb
+		- dqxij 	Int		-> 		Int, input, qxt - qxb
+		- dqyij 	Int		-> 		Int, input, qyt - qyb
+		- dηij  	Int		-> 		Int, input, ηt - ηb
+	returns: 
+		res1::Float64, res2::Float64, res3::Float64, res4::Float64		-> 		components of the matrix multiplication Ayabs[4x4] * jump[4x1]
+"""
+@inline function Ayabsmatvec(u, v, c2, l2, l3, l4, dH, dqx, dqy, den, dHij, dqxij, dqyij, dηij)
     # ------------------------------------------------------------------ setup
     _c2    = 1/c2
     _den   = 1/den
@@ -325,6 +393,21 @@ end
     return res1::Float64, res2::Float64, res3::Float64, res4::Float64
 end
 
+"""
+	Function used inside the kernel x_flux!, it return the Ayabs matrix already multiplied by the jump in the state for the den==0 case.
+	arguments:
+		- u			Int		-> 		Int, input, x velocity
+		- c2 		Int		-> 		Int, input, celerity squared (gravity*D)
+		- l2		Int		-> 		Int, input, λ2 eigenvalue
+		- l3		Int		-> 		Int, input, λ3 eigenvalue
+		- l4		Int		-> 		Int, input, λ4 eigenvalue
+		- dHij  	Int		-> 		Int, input, Ht - Hb
+		- dqxij 	Int		-> 		Int, input, qxt - qxb
+		- dqyij 	Int		-> 		Int, input, qyt - qyb
+		- dηij  	Int		-> 		Int, input, ηt - ηb
+	returns: 
+		res1::Float64, res2::Float64, res3::Float64, res4::Float64		-> 		components of the matrix multiplication Ayabs[4x4] * jump[4x1]
+"""
 @inline function Ayabsnodematvec(u, c2, l2, l3, l4, dHij, dqyij, dηij)
     _c2    = 1/c2
     Δl34   = l3-l4;   Δl23 = l2-l3;   Δl24 = l2-l4
@@ -374,6 +457,17 @@ end
     return res1::Float64, res2::Float64, res3::Float64, res4::Float64
 end
 
+"""
+	Fucntion which compute the matrix multiplication of the right hand side of source terms solution.
+	arguments:
+		- D 		Int		-> 		Int, input, Water Depth
+		- qx		Int		-> 		Int, input, x discharge
+		- qy		Int		-> 		Int, input, y discharge
+		- q2		Int		-> 		Int, input, absolute value of discharge squared (qx^2 + qy^2)
+		- dt		Int		-> 		Int, input, time step size
+		- n 		Int		-> 		Int, input, Manning coefficient
+		- g 		Int		-> 		Int, input, gravity constant
+"""
 function RKS(D, qx, qy, q2, dt, n, g)
 	# q2 	= (qx*qx + qy*qy)
 	q	= sqrt(q2)
@@ -392,6 +486,9 @@ function RKS(D, qx, qy, q2, dt, n, g)
 	return RKS2, RKS3
 end
 
+"""
+	Kernel which perform a matrix copy
+"""
 function mat_copy!(A, B, p)
 	nx = p.xpoints
     ny = p.ypoints
@@ -410,6 +507,9 @@ function mat_copy!(A, B, p)
 	return nothing
 end
 
+"""
+	Kernel which compute a pointwise difference between matrices
+"""
 function conv_criteria!(A, B, C, p)
 	nx = p.xpoints
     ny = p.ypoints

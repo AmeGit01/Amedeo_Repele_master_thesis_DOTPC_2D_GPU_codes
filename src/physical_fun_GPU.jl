@@ -504,7 +504,7 @@ end
 		- D			water depth
 		- u			x velocity
 		- v			y velocity
-		- c2		c squared (gravity*u)
+		- c2		c squared (gravity*D)
 		- u2		u squared
 		- ∂qsx∂H	∂qsx/∂H 
 		- ∂qsx∂qx	∂qsx/∂qx
@@ -530,7 +530,7 @@ end
 		- D			water depth
 		- u			x velocity
 		- v			y velocity
-		- c2		c squared (gravity*v)
+		- c2		c squared (gravity*D)
 		- v2		v squared
 		- ∂qsy∂H	∂qsy/∂H 
 		- ∂qsy∂qx	∂qsy/∂qx
@@ -1279,14 +1279,17 @@ end
 	return Q, QL, QR, timeout, p 
 end
 
+"""
+	This kernel compute the local slope for each grid point using central finite differences at point (i,j) between (i-1,j) and (i+1,j) 
+	for x local slope, and between (i, j-1) and (i, j+1). At the borders only the orthogonally closest internal point is considerd.
+	arguments:
+		- local_slopes		size(nx, ny, 2)		->		CuArray, updated into the kernel, local slopes
+		- Q					size(nx, ny, 4)		-> 		CuArray, input, state variables
+		- _dx, _dy, _2dx, _2dy					-> 		scalars, input, 1/dx, 1/dy, 1/(2*dx), 1/(2*dy)
+"""
 function compute_local_slopes!(local_slopes, Q, _dx, _dy, _2dx, _2dy, p)
 	nx = p.xpoints
 	ny = p.ypoints
-	dx = p.xdimension
-	dy = p.ydimension
-	
-	# _dx,  _dy  = 1.0/(dx),     1.0/(dy)
-	# _2dx, _2dy = 1.0/(2.0*dx), 1.0/(2.0*dy)
 
 	# indices for the kernel function loop
 	i = (blockIdx().x - 1) * blockDim().x + threadIdx().x
