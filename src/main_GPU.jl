@@ -13,7 +13,7 @@ end
 using .Params
 
 if length(ARGS) < 1
-	error("Select an input file using one of the two ways:\n   - srun julia --project=@. main_GPU.jl input_file.txt \n   - Base.ARGS = ['input_file.txt']; include('src/main_GPU.jl'). Note that Base.ARGS should be defined once \n")
+	error("Select an input file using one of the two ways:\n   - srun julia --project=@. main_GPU.jl input_file.txt \n   - ARGS = ['input_file.txt']; include('src/main_GPU.jl'). Note that Base.ARGS should be defined once \n")
 end
 
 
@@ -405,7 +405,7 @@ end
 		it > 1 && CUDA.wait(e_physical, s_dt)
 
 		@cuda blocks=1 threads=1 stream=s_dt reset_lambda!(λx_dev, λy_dev)
-		@cuda blocks=blocks_λ threads=threads_λ shmem=shmem_λ stream=s_dt compute_max_Λ_fused!(λx_dev, λy_dev, Q, p)
+		@cuda blocks=blocks_λ threads=threads_λ shmem=shmem_λ stream=s_dt compute_max_Λ!(λx_dev, λy_dev, Q, p)
 		record(e_dt, s_dt)
 
 		synchronize(e_dt) 

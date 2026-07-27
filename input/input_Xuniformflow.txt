@@ -3,14 +3,17 @@
 # at a time, just modifying this file and keep trace of the simulations performed.
 # Developed by Amedeo Repele, University of Trento
 
-# Simulation specifics						DA AGGIORNARE
-testcase                = Yuniformflow
+# Simulation specifics	
+testcase                = Xuniformflow
 transport_closure       = Grass
-output_file             = output/test_uniformflow.jld2
-checkpoints_folder      = output/checkpoints/
+output_file_IC          = output/ufIC_.jld2
+output_file             = output/uf_warmup.jld2
+checkpoints_folder      = output/checkpoints_uf
+checkpoints_folder_IC   = output/checkpoints_uf_IC
 do_checks               = true
 do_saves                = true
 do_save_checkpoints     = false
+do_save_checkpoints_IC  = false
 include_friction        = true
 include_local_slopes    = true
 
