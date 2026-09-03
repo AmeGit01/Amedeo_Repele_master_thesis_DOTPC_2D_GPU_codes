@@ -245,7 +245,7 @@ end
 
 		Qold  		= CUDA.zeros(Float64, nx, ny, 4)		# initialize the Q at the previous time step
 		conv_vec	= CUDA.zeros(Float64, nx, ny, 4)		# initialize vector of differences
-		steady_tol	= 1.e-4									# tolerance for defining the steady state
+		steady_tol	= 1.e-5									# tolerance for defining the steady state
 		output_path = string(pwd(), "/", data.checkpoints_folder_IC)
 
 		# CONVERGENCE time loop
@@ -991,9 +991,9 @@ include(closures_path)
 include(BC_path)
 
 
-@printf("\nWarm-up...\n")
-
-DOT2D_GPU(testcase_choice; do_check = data.do_checks, do_save = data.do_saves)
+#`@printf("\nWarm-up...\n")
+#`
+#`DOT2D_GPU(testcase_choice; do_check = data.do_checks, do_save = data.do_saves)
 
 @printf("\nSelected simulation...\n")
 

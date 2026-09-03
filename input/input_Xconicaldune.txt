@@ -47,7 +47,7 @@ y_xlope                 = 0.0
 # Numerics
 nx                      = 96
 ny                      = 96
-cfl                     = 0.95
+cfl                     = 0.98
 max_iters               = 1000000000000
 threads_x               = 8
 threads_y               = 8 

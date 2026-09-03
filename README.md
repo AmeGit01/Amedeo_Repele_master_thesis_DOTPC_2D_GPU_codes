@@ -28,7 +28,7 @@ using REPL:
 	than, within the package mode:
 		activate .
 		instantiate
-	I could be necessary to run (update) after or instead of instantiate
+	It could be necessary to run (update) after or instead of instantiate
 	instantiate (or update) should be necessary only the first time.
 	Then, after the processes are complete, exit the REPL typing Ctrl+D, and run the code typing:
 		julia --project=@. src/main_GPU.jl input/input_testcase.txt
