@@ -12,7 +12,7 @@ checkpoints_folder      = output/checkpoints_Xconicaldune
 checkpoints_folder_IC   = output/checkpoints_IC
 do_checks               = true
 do_saves                = true
-do_save_checkpoints     = false
+do_save_checkpoints     = true
 do_save_checkpoints_IC  = false
 include_friction        = false
 include_local_slopes    = false
@@ -53,7 +53,7 @@ threads_x               = 8
 threads_y               = 8 
 Gauss_Points            = 1
 nvis_convergence        = 5000
-nvis_simulation         = 50000
+nvis_simulation         = 10000
 
 42 effective lines
 # Hints for initialization based on the testcase choice:
